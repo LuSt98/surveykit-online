@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SurveyKit | Geodetické Nástroje</title>
+    <title>SurveyKit | Modular</title>
     
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -16,16 +16,13 @@
 
     <aside class="sidebar">
         <div class="brand-area">
-            <div class="logo">
-                <div class="logo-icon">SK</div>
-                <div>SurveyKit <span class="logo-sub">by LuSt</span></div>
-            </div>
-            <button class="open-map-mobile" onclick="document.querySelector('.col-map').classList.add('active')">Mapa</button>
+            <div class="logo">SurveyKit</div>
+            <button class="open-map-mobile" onclick="toggleMobileMap()">Mapa</button>
         </div>
 
         <div class="nav-label">Nástroje</div>
         <ul class="nav-menu">
-            <li class="nav-item" 
+            <li class="nav-item active" 
                 hx-get="mgeo.html" 
                 hx-target="#main-container" 
                 hx-trigger="click, load"
@@ -40,21 +37,24 @@
                 <span>📥</span> Import for Trimble
             </li>
         </ul>
-
-        <div class="footer-info">
-            Verzia 3.0 (GitHub Mod)<br>
-            Hostované na GitHub Pages
-        </div>
+        
+        <div class="footer-info">Verzia 3.1 (Fixed)</div>
     </aside>
 
-    <main class="main-content" id="main-container">
-        </main>
+    <main class="main-content" id="main-container"></main>
 
     <script>
-        // Funkcia na prepínanie aktívnej triedy v menu
-        function setActive(element) {
-            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
-            element.classList.add('active');
+        // Globálna konfigurácia
+        proj4.defs("EPSG:5514","+proj=krovak +lat_0=49.5 +lon_0=24.83333333333333 +alpha=30.28813972222222 +k=0.9999 +x_0=0 +y_0=0 +ellps=bessel +units=m +no_defs");
+
+        function setActive(el) {
+            document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('active'));
+            el.classList.add('active');
+        }
+
+        function toggleMobileMap() {
+            const mapCol = document.querySelector('.col-map');
+            if(mapCol) mapCol.classList.toggle('active');
         }
     </script>
 </body>
