@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SurveyKit | Geodetické Nástroje</title>
+    
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.10.0/proj4.js"></script>
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <aside class="sidebar">
+        <div class="brand-area">
+            <div class="logo">
+                <div class="logo-icon">SK</div>
+                <div>SurveyKit <span class="logo-sub">by LuSt</span></div>
+            </div>
+            <button class="open-map-mobile" onclick="document.querySelector('.col-map').classList.add('active')">Mapa</button>
+        </div>
+
+        <div class="nav-label">Nástroje</div>
+        <ul class="nav-menu">
+            <li class="nav-item" 
+                hx-get="mgeo.html" 
+                hx-target="#main-container" 
+                hx-trigger="click, load"
+                onclick="setActive(this)">
+                <span>⚡</span> Trimble to MGEO
+            </li>
+            
+            <li class="nav-item" 
+                hx-get="trimble.html" 
+                hx-target="#main-container" 
+                onclick="setActive(this)">
+                <span>📥</span> Import for Trimble
+            </li>
+        </ul>
+
+        <div class="footer-info">
+            Verzia 3.0 (GitHub Mod)<br>
+            Hostované na GitHub Pages
+        </div>
+    </aside>
+
+    <main class="main-content" id="main-container">
+        </main>
+
+    <script>
+        // Funkcia na prepínanie aktívnej triedy v menu
+        function setActive(element) {
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            element.classList.add('active');
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<div class="top-bar">
+    <div>
+        <h1 class="module-title">Import for Trimble</h1>
+        <div class="module-desc">Príprava súradníc pre prístroj (Unifikácia na -Y, -X)</div>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <div class="col-tools">
+        <div class="card">
+            <div class="card-header"><span>1. Vstup (CSV, TXT)</span></div>
+            <div class="card-body">
+                <div class="drop-zone" onclick="document.getElementById('fileTrimble').click()">
+                    <input type="file" id="fileTrimble" multiple accept=".txt,.csv" style="display:none">
+                    <div style="font-size: 32px; margin-bottom: 10px;">📥</div>
+                    <div>Pretiahni súbory sem</div>
+                    <small>Akceptuje: medzera, tab, čiarka, bodkočiarka</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="card full" id="resCardTrimble" style="display:none;">
+            <div class="card-header"><span>2. Výstup (_TR.txt)</span></div>
+            <div class="card-body" style="padding:0;">
+                <ul class="res-list" id="listTrimble"></ul>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-map">
+        <div class="card full" style="justify-content:center; align-items:center; color:#888; text-align:center;">
+            <div style="font-size:3em; margin-bottom:10px">📡</div>
+            <div>Tento modul nevyužíva mapu.</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('fileTrimble').onchange = (e) => {
+        const files = e.target.files;
+        if(files.length) document.getElementById('resCardTrimble').style.display = 'flex';
+        
+        Array.from(files).forEach(file => {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const lines = ev.target.result.split(/\r?\n/);
+                let out = [], count = 0;
+                
+                lines.forEach(line => {
+                    const p = line.split(/[ \t,;]+/).filter(x=>x.trim());
+                    if(p.length >= 4) {
+                        // Logika: ID, -Y, -X, Z
+                        const y = -Math.abs(parseFloat(p[1].replace(',','.')));
+                        const x = -Math.abs(parseFloat(p[2].replace(',','.')));
+                        if(!isNaN(y) && !isNaN(x)) {
+                            out.push(`${p[0]},${y.toFixed(3)},${x.toFixed(3)},${p[3]}`);
+                            count++;
+                        }
+                    }
+                });
+                
+                if(out.length) {
+                    const url = URL.createObjectURL(new Blob([out.join('\r\n')], {type:'text/plain'}));
+                    const li = document.createElement('li');
+                    li.className = 'res-item';
+                    li.innerHTML = `<b>${file.name}</b> (${count}b) <a href="${url}" download="${file.name}_TR.txt" class="btn btn-green">⬇</a>`;
+                    document.getElementById('listTrimble').appendChild(li);
+                }
+            };
+            reader.readAsText(file);
+        });
+    };
+</script>
