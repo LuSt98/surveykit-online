@@ -1,7 +1,7 @@
 <div class="top-bar">
     <div>
         <h1 class="module-title">Import for Trimble</h1>
-        <div class="module-desc">Príprava súradníc pre prístroj (Unifikácia na -Y, -X)</div>
+        <div class="module-desc">Unifikácia súradníc (ID, -Y, -X, Z)</div>
     </div>
 </div>
 
@@ -10,64 +10,98 @@
         <div class="card">
             <div class="card-header"><span>1. Vstup (CSV, TXT)</span></div>
             <div class="card-body">
-                <div class="drop-zone" onclick="document.getElementById('fileTrimble').click()">
-                    <input type="file" id="fileTrimble" multiple accept=".txt,.csv" style="display:none">
+                <div class="drop-zone" onclick="document.getElementById('fileInputTrimble').click()">
+                    <input type="file" id="fileInputTrimble" multiple accept=".txt,.csv" style="display:none" onchange="window.handleTrimble(this)">
                     <div style="font-size: 32px; margin-bottom: 10px;">📥</div>
                     <div>Pretiahni súbory sem</div>
-                    <small>Akceptuje: medzera, tab, čiarka, bodkočiarka</small>
+                    <small style="color:#999; display:block; margin-top:5px">Podporuje: medzera, tab, čiarka</small>
                 </div>
             </div>
         </div>
 
         <div class="card full" id="resCardTrimble" style="display:none;">
-            <div class="card-header"><span>2. Výstup (_TR.txt)</span></div>
+            <div class="card-header">
+                <span>2. Výstup (_TR.txt)</span>
+                <button class="btn btn-text" onclick="document.getElementById('listTrimble').innerHTML=''; document.getElementById('resCardTrimble').style.display='none'">Zmazať</button>
+            </div>
             <div class="card-body" style="padding:0;">
-                <ul class="res-list" id="listTrimble"></ul>
+                <ul class="res-list" id="listTrimble" style="list-style:none; padding:0; margin:0;"></ul>
             </div>
         </div>
     </div>
     
     <div class="col-map">
-        <div class="card full" style="justify-content:center; align-items:center; color:#888; text-align:center;">
-            <div style="font-size:3em; margin-bottom:10px">📡</div>
-            <div>Tento modul nevyužíva mapu.</div>
+        <div class="card full" style="justify-content:center; align-items:center; color:#ccc; text-align:center;">
+            <div style="font-size:4em; margin-bottom:10px; opacity:0.5">∅</div>
+            <div>Tento modul nepotrebuje mapu</div>
         </div>
     </div>
 </div>
 
 <script>
-    document.getElementById('fileTrimble').onchange = (e) => {
-        const files = e.target.files;
-        if(files.length) document.getElementById('resCardTrimble').style.display = 'flex';
+    window.handleTrimble = function(inputElement) {
+        const files = inputElement.files;
+        if(!files.length) return;
+        
+        document.getElementById('resCardTrimble').style.display = 'flex';
         
         Array.from(files).forEach(file => {
             const reader = new FileReader();
             reader.onload = (ev) => {
                 const lines = ev.target.result.split(/\r?\n/);
-                let out = [], count = 0;
+                let outLines = [];
+                let count = 0;
                 
                 lines.forEach(line => {
-                    const p = line.split(/[ \t,;]+/).filter(x=>x.trim());
-                    if(p.length >= 4) {
-                        // Logika: ID, -Y, -X, Z
-                        const y = -Math.abs(parseFloat(p[1].replace(',','.')));
-                        const x = -Math.abs(parseFloat(p[2].replace(',','.')));
-                        if(!isNaN(y) && !isNaN(x)) {
-                            out.push(`${p[0]},${y.toFixed(3)},${x.toFixed(3)},${p[3]}`);
+                    // Rozdelí podľa medzery, tabulátora, čiarky alebo bodkočiarky
+                    const p = line.split(/[ \t,;]+/).filter(x => x.trim() !== "");
+                    
+                    if(p.length >= 3) { // Aspoň ID, Y, X
+                        // Trimble potrebuje záporné. 
+                        // Skúsime nájsť čísla na pozíciách 1 a 2
+                        const val1 = parseFloat(p[1].replace(',', '.'));
+                        const val2 = parseFloat(p[2].replace(',', '.'));
+                        
+                        if(!isNaN(val1) && !isNaN(val2)) {
+                            const id = p[0];
+                            const y = -Math.abs(val1); // Vždy záporné
+                            const x = -Math.abs(val2); // Vždy záporné
+                            const z = p[3] ? p[3].replace(',', '.') : "0.000";
+                            const code = p.slice(4).join(" ");
+
+                            // Výstupný formát: ID,Y,X,Z,Code (oddelené čiarkou)
+                            let row = `${id},${y.toFixed(3)},${x.toFixed(3)},${z}`;
+                            if(code) row += `,${code}`;
+                            
+                            outLines.push(row);
                             count++;
                         }
                     }
                 });
                 
-                if(out.length) {
-                    const url = URL.createObjectURL(new Blob([out.join('\r\n')], {type:'text/plain'}));
+                if(outLines.length > 0) {
+                    const blob = new Blob([outLines.join('\r\n')], {type:'text/plain'});
+                    const url = URL.createObjectURL(blob);
+                    
                     const li = document.createElement('li');
-                    li.className = 'res-item';
-                    li.innerHTML = `<b>${file.name}</b> (${count}b) <a href="${url}" download="${file.name}_TR.txt" class="btn btn-green">⬇</a>`;
+                    li.style.borderBottom = "1px solid #eee";
+                    li.style.padding = "10px";
+                    li.style.display = "flex";
+                    li.style.justifyContent = "space-between";
+                    li.style.alignItems = "center";
+                    
+                    li.innerHTML = `
+                        <div>
+                            <div style="font-weight:bold;">${file.name}</div>
+                            <div style="font-size:0.8em; color:#888;">${count} bodov</div>
+                        </div>
+                        <a href="${url}" download="${file.name.split('.')[0]}_TR.txt" class="btn btn-green" style="background:#28a745; color:white; padding:5px 10px; text-decoration:none; border-radius:4px;">⬇ Stiahnuť</a>
+                    `;
                     document.getElementById('listTrimble').appendChild(li);
                 }
             };
             reader.readAsText(file);
         });
+        inputElement.value = '';
     };
 </script>

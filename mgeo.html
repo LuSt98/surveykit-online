@@ -1,7 +1,7 @@
 <div class="top-bar">
     <div>
         <h1 class="module-title">Trimble to MGEO</h1>
-        <div class="module-desc">Konverzia protokolov a vizuálna kontrola</div>
+        <div class="module-desc">Konverzia protokolov merania a vizuálna kontrola</div>
     </div>
 </div>
 
@@ -10,8 +10,8 @@
         <div class="card">
             <div class="card-header"><span>1. Vstup (prot_mer)</span></div>
             <div class="card-body">
-                <div class="drop-zone" onclick="document.getElementById('fileMgeo').click()">
-                    <input type="file" id="fileMgeo" multiple accept=".txt,.csv,.log" style="display:none">
+                <div class="drop-zone" onclick="document.getElementById('fileInputMgeo').click()">
+                    <input type="file" id="fileInputMgeo" multiple accept=".txt,.csv,.log" style="display:none" onchange="window.handleMgeo(this)">
                     <div style="font-size: 32px; margin-bottom: 10px;">📂</div>
                     <div>Pretiahni súbory sem</div>
                 </div>
@@ -21,92 +21,131 @@
         <div class="card full" id="resCardMgeo" style="display:none;">
             <div class="card-header">
                 <span>2. Výstup (UPR)</span>
-                <button class="btn btn-text" onclick="clearMgeo()">Zmazať</button>
+                <button class="btn btn-text" onclick="window.clearMgeo()">Zmazať</button>
             </div>
             <div class="card-body" style="padding:0;">
-                <ul class="res-list" id="listMgeo"></ul>
+                <ul class="res-list" id="listMgeo" style="list-style:none; padding:0; margin:0;"></ul>
             </div>
         </div>
     </div>
 
     <div class="col-map">
         <div class="card full" style="position:relative;">
-            <button class="close-map-mob" onclick="document.querySelector('.col-map').classList.remove('active')">✕</button>
             <div id="map"></div>
         </div>
     </div>
 </div>
 
 <script>
-    // 1. Inicializácia mapy (Reset ak už existuje)
-    if (window.mapInstance) { window.mapInstance.remove(); }
+    // 1. BEZPEČNÁ INICIALIZÁCIA MAPY
+    // Ak mapa existuje, zničíme ju pred vytvorením novej (aby sa nehromadili)
+    if (window.mapInstance) {
+        window.mapInstance.remove();
+        window.mapInstance = null;
+    }
     
-    proj4.defs("EPSG:5514","+proj=krovak +lat_0=49.5 +lon_0=24.83333333333333 +alpha=30.28813972222222 +k=0.9999 +x_0=0 +y_0=0 +ellps=bessel +units=m +no_defs");
+    // Definícia súradnicového systému (ak ešte nie je)
+    if (typeof proj4 !== 'undefined' && !proj4.defs['EPSG:5514']) {
+        proj4.defs("EPSG:5514","+proj=krovak +lat_0=49.5 +lon_0=24.83333333333333 +alpha=30.28813972222222 +k=0.9999 +x_0=0 +y_0=0 +ellps=bessel +units=m +no_defs");
+    }
 
+    // Vytvorenie mapy
     var map = L.map('map', { center: [48.716, 19.7], zoom: 8 });
-    window.mapInstance = map; // Uložíme inštanciu
+    window.mapInstance = map; // Uložíme globálne
     
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(map);
     var layerGroup = L.featureGroup().addTo(map);
+    
+    // OPRAVA ZOBRAZENIA MAPY: Počkáme 200ms a prekreslíme ju
+    setTimeout(() => { map.invalidateSize(); }, 200);
+
+    // 2. LOGIKA APLIKÁCIE (Uložená do window, aby bola viditeľná)
     const colors = ['#F99202', '#0C4DA2', '#28a745', '#9b59b6'];
 
-    // 2. Logika
-    document.getElementById('fileMgeo').onchange = (e) => handleMgeoFiles(e.target.files);
-
-    function handleMgeoFiles(files) {
+    window.handleMgeo = function(inputElement) {
+        const files = inputElement.files;
         if(!files.length) return;
+        
         document.getElementById('resCardMgeo').style.display = 'flex';
+        // Znova prekresliť mapu, lebo sa zmenila veľkosť okna
+        setTimeout(() => { map.invalidateSize(); }, 100);
+
         Array.from(files).forEach((file, i) => {
             const reader = new FileReader();
-            reader.onload = (e) => processMgeo(e.target.result, file.name, colors[i%colors.length]);
+            reader.onload = (e) => processContent(e.target.result, file.name, colors[i%colors.length]);
             reader.readAsText(file);
         });
-    }
+        // Reset inputu aby sa dalo nahrať to isté znova
+        inputElement.value = '';
+    };
 
-    function processMgeo(text, filename, color) {
+    function processContent(text, filename, color) {
         const lines = text.split(/\r?\n/);
-        let uprOut=[], points=[], activeLines={}, shapes=[];
+        let uprOut = [], points = [];
         
         lines.forEach(line => {
             const cols = line.trim().split(/\s+/);
-            if(cols.length >= 5 && /^\d+$/.test(cols[0])) {
+            // Jednoduchá validácia bodu
+            if(cols.length >= 4 && /^\d+$/.test(cols[0])) {
                 try {
-                    const id=cols[0], rawY=parseFloat(cols[1]), rawX=parseFloat(cols[2]), z=cols[3], code=cols[cols.length-1];
-                    if(isNaN(rawY)) return;
-                    
-                    const wgs = proj4('EPSG:5514', 'EPSG:4326', [-Math.abs(rawY), -Math.abs(rawX)]);
-                    const pt = { id, lat:wgs[1], lon:wgs[0], code, jtskX:-Math.abs(rawX), jtskY:-Math.abs(rawY) };
-                    
-                    points.push(pt);
-                    uprOut.push(`${id} ${Math.abs(rawY).toFixed(3)} ${Math.abs(rawX).toFixed(3)} ${z} ${code}`);
+                    const id = cols[0];
+                    const rawY = parseFloat(cols[1]);
+                    const rawX = parseFloat(cols[2]);
+                    const z = cols[3];
+                    const code = cols.slice(4).join(" "); // Kód môže mať medzery
 
-                    // Línia logika (zjednodušená pre ukážku)
-                    let isStart = code.startsWith('#'), clean = isStart?code.slice(1):code;
-                    if(isStart) activeLines[clean] = [pt];
-                    else if(activeLines[clean]) activeLines[clean].push(pt);
-                } catch(e){}
+                    if(!isNaN(rawY)) {
+                        // Výpočet WGS pre mapu
+                        const wgs = proj4('EPSG:5514', 'EPSG:4326', [-Math.abs(rawY), -Math.abs(rawX)]);
+                        
+                        points.push({ id, lat: wgs[1], lon: wgs[0], code });
+                        uprOut.push(`${id} ${Math.abs(rawY).toFixed(3)} ${Math.abs(rawX).toFixed(3)} ${z} ${code}`);
+                    }
+                } catch(e) {}
             }
         });
 
-        // Vykreslenie
-        points.forEach(p => L.circleMarker([p.lat, p.lon], {radius:3, color:color}).addTo(layerGroup));
-        if(points.length) map.fitBounds(layerGroup.getBounds());
+        // Vykreslenie do mapy
+        points.forEach(p => {
+            L.circleMarker([p.lat, p.lon], {
+                radius: 4, color: color, fillColor: color, fillOpacity: 0.8
+            }).bindPopup(`<b>${p.id}</b><br>${p.code}`).addTo(layerGroup);
+        });
+
+        if(points.length > 0) {
+            map.fitBounds(layerGroup.getBounds(), {padding:[50,50]});
+        }
         
         // Pridanie do zoznamu
-        addListResult(filename, uprOut.join('\r\n'), points.length, color);
+        window.addListItem('listMgeo', filename, uprOut.join('\r\n'), points.length, color);
     }
 
-    function addListResult(name, content, count, color) {
-        const url = URL.createObjectURL(new Blob([content], {type:'text/plain'}));
-        const li = document.createElement('li');
-        li.className = 'res-item';
-        li.innerHTML = `<div style="display:flex; gap:10px;"><span style="background:${color}; width:10px; height:10px; border-radius:50%;"></span><b>${name}</b> (${count}b)</div><a href="${url}" download="${name}_upr.txt" class="btn btn-green">⬇</a>`;
-        document.getElementById('listMgeo').appendChild(li);
-    }
-    
-    function clearMgeo() {
+    window.clearMgeo = function() {
         document.getElementById('listMgeo').innerHTML = '';
         document.getElementById('resCardMgeo').style.display = 'none';
         layerGroup.clearLayers();
-    }
+    };
+
+    window.addListItem = function(listId, name, content, count, color) {
+        const url = URL.createObjectURL(new Blob([content], {type:'text/plain'}));
+        const li = document.createElement('li');
+        li.className = 'res-item'; // Uistite sa, že máte túto triedu v CSS
+        li.style.borderBottom = "1px solid #eee";
+        li.style.padding = "10px";
+        li.style.display = "flex";
+        li.style.justifyContent = "space-between";
+        li.style.alignItems = "center";
+
+        li.innerHTML = `
+            <div style="display:flex; align-items:center; gap:10px;">
+                <span style="background:${color}; width:12px; height:12px; border-radius:50%;"></span>
+                <div>
+                    <div style="font-weight:bold;">${name}</div>
+                    <div style="font-size:0.8em; color:#888;">${count} bodov</div>
+                </div>
+            </div>
+            <a href="${url}" download="${name}_upr.txt" class="btn btn-green" style="background:#28a745; color:white; padding:5px 10px; text-decoration:none; border-radius:4px;">⬇ Stiahnuť</a>
+        `;
+        document.getElementById(listId).appendChild(li);
+    };
 </script>
